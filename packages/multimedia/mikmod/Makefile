@@ -18,7 +18,8 @@ include ../../../make-rules/shared-macros.mk
 
 COMPONENT_NAME=		mikmod
 COMPONENT_VERSION=	3.2.10
-COMPONENT_REVISION=	1
+# rebuilt without the real name in the delivered files
+COMPONENT_REVISION=	2
 COMPONENT_SUMMARY=	MikMod module player (MOD, S3M, XM, IT and more)
 COMPONENT_CLASSIFICATION=	Applications/Sound and Video
 COMPONENT_PROJECT_URL=	https://mikmod.sourceforge.net/
