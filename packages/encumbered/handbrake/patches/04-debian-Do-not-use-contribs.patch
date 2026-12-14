@@ -1,0 +1,32 @@
+Origin: Debian handbrake 1.11.2+ds1, https://salsa.debian.org/multimedia-team/handbrake/-/blob/master/debian/patches/0004-Do-not-use-contribs.patch
+Debian-specific (system libraries instead of contrib), not for upstream.
+
+From: Sebastian Ramacher <sramacher@debian.org>
+Date: Fri, 1 Dec 2023 23:22:16 +0100
+Subject: Do not use contribs
+
+---
+ gtk/meson.build | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/gtk/meson.build b/gtk/meson.build
+index d57bfe5..c4f0872 100644
+--- a/gtk/meson.build
++++ b/gtk/meson.build
+@@ -20,7 +20,7 @@ if hb_dir == ''
+   hb_dir = meson.current_build_dir() / '..'
+ endif
+ 
+-hb_incdirs = include_directories(hb_dir / 'libhb', hb_dir / 'contrib/include')
++hb_incdirs = include_directories(hb_dir / 'libhb')
+ 
+ # External dependencies (required)
+ ghb_deps = [
+@@ -51,6 +51,7 @@ ghb_deps = [
+   dependency('vorbis'),
+   dependency('vorbisenc'),
+   dependency('x264'),
++  dependency('zlib'),
+ ]
+ 
+ if get_option('libdovi').enabled()

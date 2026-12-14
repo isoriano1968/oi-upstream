@@ -1,0 +1,32 @@
+{
+    "dependencies": [
+        "codec/libtheora",
+        "codec/svt-av1",
+        "developer/build/meson",
+        "developer/build/ninja",
+        "developer/ffmpeg-8",
+        "image/library/libjpeg8-turbo",
+        "library/desktop/gdk-pixbuf",
+        "library/desktop/gtk4",
+        "library/desktop/pango",
+        "library/ffmpeg-8",
+        "library/glib2",
+        "library/jansson",
+        "library/libvorbis",
+        "library/libxml2",
+        "library/video/libass",
+        "library/video/libbluray",
+        "library/video/libdvdnav",
+        "library/video/libdvdread",
+        "library/video/x264",
+        "library/video/x265",
+        "library/video/x265-41",
+        "system/library",
+        "system/library/math"
+    ],
+    "fmris": [
+        "media/handbrake",
+        "media/handbrake/cli"
+    ],
+    "name": "HandBrake"
+}

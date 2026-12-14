@@ -1,0 +1,7 @@
+{
+    "dependencies": [],
+    "fmris": [
+        "games/openttd/opengfx"
+    ],
+    "name": "opengfx"
+}

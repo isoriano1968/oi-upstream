@@ -1,0 +1,19 @@
+Define WORDS_BIGENDIAN on SPARC as on PowerPC.
+
+libdvdread's public headers (ifo_types.h) lay out their bit fields by
+WORDS_BIGENDIAN, which the including program has to define; libhb does it
+only for ppc and ppc64.  Without it a big-endian SPARC build reads the DVD
+IFO structures with the little-endian layout.
+Not sent upstream (https://github.com/HandBrake/HandBrake) yet.
+
+--- HandBrake-1.11.2/libhb/module.defs.orig
++++ HandBrake-1.11.2/libhb/module.defs
+@@ -104,7 +104,7 @@
+ endif
+ 
+ ## required for <libdvdread/*.h>
+-ifneq (,$(filter $(HOST.arch),ppc ppc64))
++ifneq (,$(filter $(HOST.arch),ppc ppc64 sparc sparc64))
+ 	LIBHB.GCC.D += WORDS_BIGENDIAN
+ endif
+ 

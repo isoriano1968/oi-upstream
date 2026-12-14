@@ -1,0 +1,10 @@
+--- vlc-3.0.23/configure.ac.orig
++++ vlc-3.0.23/configure.ac
+@@ -340,6 +340,7 @@
+     ;;
+   solaris*)
+     SYS=solaris
++    AC_DEFINE([_XOPEN_SOURCE], [600], [POSIX and XPG 6th edition])
+     ;;
+   hpux*)
+     SYS=hpux

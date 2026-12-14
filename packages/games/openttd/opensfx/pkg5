@@ -1,0 +1,7 @@
+{
+    "dependencies": [],
+    "fmris": [
+        "games/openttd/opensfx"
+    ],
+    "name": "opensfx"
+}

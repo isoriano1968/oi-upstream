@@ -1,0 +1,38 @@
+Compile libhb and the CLI with the system libraries' include directories.
+
+With the system libraries (patches 01 and 04) the CLI links with
+`pkg-config --libs`, but libhb and test.c are compiled without the matching
+--cflags.  That works where every header is directly in /usr/include; on
+OpenIndiana jansson, opus, svt-av1, harfbuzz and libxml2 have their own
+directories, and FFmpeg 8 is in /usr/include/ffmpeg-8 beside the default
+FFmpeg 9.  Only for the system-library build (Debian's approach), not for
+upstream as it is.
+
+--- HandBrake-1.11.2/libhb/module.defs.orig
++++ HandBrake-1.11.2/libhb/module.defs
+@@ -108,6 +108,15 @@
+ 	LIBHB.GCC.D += WORDS_BIGENDIAN
+ endif
+ 
++## include directories of the system libraries
++LIBHB.pkgconfig_libs = libass libavformat libavfilter libavcodec libavutil \
++	libswresample libswscale dvdnav dvdread libbluray jansson harfbuzz \
++	opus speex theoraenc theoradec vorbis vorbisenc ogg x264 libturbojpeg SvtAv1Enc
++ifeq (1,$(FEATURE.x265))
++    LIBHB.pkgconfig_libs += x265
++endif
++LIBHB.GCC.args.extra += $(shell $(PKGCONFIG.exe) --cflags $(LIBHB.pkgconfig_libs))
++
+ ###############################################################################
+ 
+ ifeq (1-mingw,$(HOST.cross)-$(HOST.system))
+--- HandBrake-1.11.2/test/module.defs.orig
++++ HandBrake-1.11.2/test/module.defs
+@@ -33,6 +33,7 @@
+ endif
+ 
+ TEST.GCC.pkgconfig = $(shell $(TEST.PKGCONFIG.exe) --libs $(TEST.pkgconfig_libs))
++TEST.GCC.args.extra += $(shell $(TEST.PKGCONFIG.exe) --cflags $(TEST.pkgconfig_libs))
+ 
+ TEST.install.exe = $(DESTDIR)$(PREFIX/)bin/$(notdir $(TEST.exe))
+ ifeq (1,$(FEATURE.flatpak))

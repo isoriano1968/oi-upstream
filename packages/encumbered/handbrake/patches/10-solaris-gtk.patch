@@ -1,0 +1,44 @@
+Build the GTK user interface on illumos and Solaris.
+
+configure enables and allows the GTK interface (ghb) only on Linux, the
+BSDs and MinGW, so --enable-gtk is silently ignored on Solaris.  ghb also
+needs libsocket and libnsl there, for libhb's ports.c, which
+test/module.defs already adds for the CLI.  With both, ghb builds and runs
+on OpenIndiana with GTK 4.
+Not sent upstream (https://github.com/HandBrake/HandBrake) yet.
+
+--- HandBrake-1.11.2/make/configure.py.orig
++++ HandBrake-1.11.2/make/configure.py
+@@ -1402,7 +1402,7 @@
+     grp.add_argument( '--enable-asm', default=False, action='store_true', help=h )
+ 
+     # GTK GUI is enabled by default on Linux and BSD
+-    gtk_default = host_tuple.match( '*-*-linux*', '*-*-*bsd*' )
++    gtk_default = host_tuple.match( '*-*-linux*', '*-*-*bsd*', '*-*-solaris*' )
+     h = 'enable GTK GUI' if gtk_supported else argparse.SUPPRESS
+     grp.add_argument( '--enable-gtk', dest="enable_gtk", default=gtk_default, action='store_true', help=h)
+     h = 'disable GTK GUI' if gtk_supported else argparse.SUPPRESS
+@@ -1736,7 +1736,7 @@
+     arch       = ArchAction(); arch.run()
+ 
+     # set whether features can be enabled
+-    gtk_supported   = host_tuple.match( '*-*-linux*', '*-*-mingw*', '*-*-*bsd*' )
++    gtk_supported   = host_tuple.match( '*-*-linux*', '*-*-mingw*', '*-*-*bsd*', '*-*-solaris*' )
+     qsv_supported   = host_tuple.match( '*-*-linux*', 'x86_64-w64-mingw32*', '*-*-freebsd*' )
+     nvenc_supported = host_tuple.match( '*-*-linux*', 'x86_64-w64-mingw32*' )
+     vce_supported   = host_tuple.match( '*-*-linux*', 'x86_64-w64-mingw32*' )
+--- HandBrake-1.11.2/gtk/meson.build.orig
++++ HandBrake-1.11.2/gtk/meson.build
+@@ -95,6 +95,12 @@
+   ghb_deps += cc.find_library('dl')
+ endif
+ 
++# libhb's ports.c uses sockets (update check); on illumos and Solaris they
++# are in libsocket and libnsl, as test/module.defs links the CLI
++if host_machine.system() == 'sunos'
++  ghb_deps += [cc.find_library('socket'), cc.find_library('nsl')]
++endif
++
+ if not cc.has_function('iconv')
+   ghb_deps += cc.find_library('iconv')
+   add_project_arguments('-DLIBICONV_PLUG', language: ['c', 'cpp'])

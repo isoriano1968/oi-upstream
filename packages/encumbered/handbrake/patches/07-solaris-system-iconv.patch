@@ -1,0 +1,20 @@
+Use the C library's iconv on illumos and Solaris.
+
+The solaris host builds HandBrake's own GNU libiconv from contrib.  The
+illumos libc has iconv(3C), which libhb's iconv use needs no more than;
+OpenIndiana's packages use it.  Not for upstream as it is (it would change
+Solaris 10 builds).
+
+--- HandBrake-1.11.2/make/include/main.defs.orig
++++ HandBrake-1.11.2/make/include/main.defs
+@@ -69,10 +69,6 @@
+ endif
+ endif
+ 
+-ifneq (,$(filter $(HOST.system),solaris))
+-    MODULES += contrib/libiconv
+-endif
+-
+ ifneq (,$(filter $(HOST.system),netbsd))
+     # needed to avoid conflict with jpeg-9e
+     MODULES += contrib/libjpeg-turbo
