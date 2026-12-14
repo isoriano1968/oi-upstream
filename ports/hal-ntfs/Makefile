@@ -14,7 +14,7 @@
 #
 
 # hal-ntfs: OpenIndiana's service/hal with the removable-media fixes of
-# branch hal-ntfs (patches/0001-0004, illumos-gate submissions):
+# branch hal-ntfs (patches/0001-0008, illumos-gate submissions):
 #
 #   0001 hal ignores NTFS partitions on MBR disks (is_dos_drive lacks FDISK_IFS)
 #   0002 hal cannot automount or unmount NTFS (ntfs-3g) partitions on MBR disks
@@ -25,6 +25,10 @@
 #   0005 hal automounts EFI system partitions (volume.partition.type for
 #        GPT + an ignore rule in 20-storage-methods.fdi)
 #   0006 hal offers ZFS pool members (rpool) as volumes (ignore rule)
+#   0007 hald misses devices attached at boot before syseventd (stale
+#        DINFOCACHE: a USB disk present at boot is never mounted)
+#   0008 hal storage helpers fail on a lock file with mandatory locking
+#        (lock file created without a mode; concurrent mounts fail)
 #
 # Pristine source: the illumos-gate snapshot the installed OS build was made
 # from (pkg contents -m service/hal: illumos-gate.info.git-rev).  The eleven
@@ -43,19 +47,27 @@
 # service/hal), the archive hash, then gmake clean publish.
 
 COMPONENT_NAME=		hal-ntfs
-OSNET_VERSION=		0.5.11,5.11-2026.0.0.23395
-GATE_COMMIT=		586678ac1bcbd77644a6ec4dac7f79d676cfb4ec
+OSNET_VERSION=		0.5.11,5.11-2026.0.0.23520
+GATE_COMMIT=		86a9cb68d293e6bd09ccd6d2a4317936f4b7ac91
 COMPONENT_SRC=		illumos-gate-$(GATE_COMMIT)
 COMPONENT_ARCHIVE=	$(COMPONENT_SRC).tar.gz
 COMPONENT_ARCHIVE_HASH=	\
-	sha256:ad278ac9dcb58e92e0a441a5a302c25692ca4c1ee435d7464b79858c04e40acf
+	sha256:df3d329bb27d0af7714cbfd63d113b636bf7716591254b86b81852a6891e0be6
 COMPONENT_ARCHIVE_URL=	\
 	https://github.com/illumos/illumos-gate/archive/$(GATE_COMMIT).tar.gz
 # The publication installed on that build (pkg list -v service/hal).
-PKG_TIMESTAMP=		20261110T223555Z
+PKG_TIMESTAMP=		20261207T223807Z
 OI_REPO=		https://pkg.openindiana.org/hipster/
 # .1: patches 0001-0004; .2: + 0005 (EFI system partitions ignored);
-# .3: + 0006 (ZFS pool members ignored)
+# .3: + 0006 (ZFS pool members ignored); .4: no build host paths (linked
+# in $(OUT) with a relative -o, prefix maps), the publish gate
+# 23395.1-.4 on 586678ac; 23464.1: 0001-0006 on e01c3f9b46 (cmd/hal
+# unchanged), OI's service/hal 23464 of the 11-28 rebuild
+# 23512.1: 0001-0006 on 478432bc6f, OI's service/hal 23512
+# 23520.1: the same source on 86a9cb68d2 (hipster osnet 23520 of 2026-12-07)
+# 23520.2: + 0007 (fresh device snapshot at hald start)
+# 23520.3: 0007 as the illumos-gate commit (comment, cstyle; same code),
+# + 0008 (/media/.hal-mtab-lock mode)
 PKG_VERSION=		$(OSNET_VERSION).3
 GATE_SHORT=		$(shell echo $(GATE_COMMIT) | cut -c1-10)
 
@@ -67,13 +79,22 @@ H=			$(S)/cmd/hal
 OUT=			$(BUILD_DIR)/bin
 RAW_DIR=		$(BUILD_DIR)/raw
 PROTO=			$(BUILD_DIR)/proto
-REPO?=			$(HOME)/oi-repo
+REPO?=			$(HOME)/oi-local-repo
+# the publish gate (tools/oi-manifest-gate.sh of the OpenIndiana repo): new
+# version, no build host paths or names
+GATE?=			$(HOME)/src/oi-userland/tools/oi-manifest-gate
 GTAR=			/usr/bin/gtar
 GPATCH=			/usr/bin/gpatch
 
 # usr/src/cmd/hal/Makefile.hal (HAL_CONFIG/DBUS/GLIB_CPPFLAGS), CSTD_GNU99,
 # 32-bit; the gate's CERRWARN for hal as -Wno-* (no -Werror out of tree).
 CC=		/usr/gcc/14/bin/gcc -m32 -std=gnu99 -O2
+# No build host paths (__FILE__): the maps; the programs are linked in
+# $(OUT) with a relative -o (illumos ld names the output in a FILE symbol).
+CC+=		-ffile-prefix-map=$(HOME)=/build \
+		-ffile-prefix-map=$(CURDIR)=/usr/src/hal-ntfs \
+		-Wa,--debug-prefix-map,$(HOME)=/build \
+		-Wa,--debug-prefix-map,$(CURDIR)=/usr/src/hal-ntfs
 CWARN=		-Wall -Wno-unused-variable -Wno-unused-value -Wno-parentheses \
 		-Wno-address -Wno-unused-function -Wno-pointer-sign
 CPPFLAGS=	-DPACKAGE_DATA_DIR='"/usr/share"' \
@@ -151,29 +172,30 @@ $(BUILD_DIR)/.built: $(BUILD_DIR)/.patched
 	mkdir -p $(OUT)
 	cd $(H)/hald && \
 	    glib-genmarshal --prefix=hald_marshal hald_marshal.list --header > hald_marshal.h && \
-	    glib-genmarshal --prefix=hald_marshal hald_marshal.list --body > hald_marshal.c && \
-	    $(CC) $(CWARN) $(CPPFLAGS) -o $(OUT)/hald $(HALD_SRCS) \
+	    glib-genmarshal --prefix=hald_marshal hald_marshal.list --body > hald_marshal.c
+	cd $(OUT) && \
+	    $(CC) $(CWARN) $(CPPFLAGS) -o hald $(HALD_SRCS:%=$(H)/hald/%) \
 		$(S)/common/hexdump/hexdump.c $(S)/common/ilstr/ilstr.c $(HALD_LIBS)
-	cd $(H)/probing/storage && \
-	    $(CC) $(CWARN) $(CPPFLAGS) -o $(OUT)/hald-probe-storage probe-storage.c \
+	cd $(OUT) && \
+	    $(CC) $(CWARN) $(CPPFLAGS) -o hald-probe-storage $(H)/probing/storage/probe-storage.c \
 		$(H)/utils/cdutils.c $(H)/utils/fsutils.c $(H)/hald/logger.c \
 		-lc -ldbus-1 -lhal -ladm -lefi
-	cd $(H)/probing/volume && \
-	    $(CC) $(CWARN) $(CPPFLAGS) -o $(OUT)/hald-probe-volume probe-volume.c \
+	cd $(OUT) && \
+	    $(CC) $(CWARN) $(CPPFLAGS) -o hald-probe-volume $(H)/probing/volume/probe-volume.c \
 		$(H)/utils/cdutils.c $(H)/utils/fsutils.c $(H)/hald/logger.c \
 		-lc -ldbus-1 -lhal -lfstyp -lnvpair -ladm -lefi
-	cd $(H)/tools && for p in $(METHOD_PROGS); do \
-	    $(CC) $(CWARN) $(CPPFLAGS) -o $(OUT)/$$p $$p.c hal-storage-shared.c \
+	cd $(OUT) && for p in $(METHOD_PROGS); do \
+	    $(CC) $(CWARN) $(CPPFLAGS) -o $$p $(H)/tools/$$p.c $(H)/tools/hal-storage-shared.c \
 		$(H)/utils/adt_data.c $(STORAGE_LIBS) -lpolkit || exit 1; \
 	done
-	cd $(H)/tools && for c in export import; do \
+	cd $(OUT) && for c in export import; do \
 	    $(CC) $(CWARN) $(CPPFLAGS) -DZPOOL_SUBCMD="\"$$c\"" \
-		-o $(OUT)/hal-storage-zpool-$$c hal-storage-zpool.c \
-		hal-storage-shared.c $(H)/utils/adt_data.c \
+		-o hal-storage-zpool-$$c $(H)/tools/hal-storage-zpool.c \
+		$(H)/tools/hal-storage-shared.c $(H)/utils/adt_data.c \
 		$(STORAGE_LIBS) -lpolkit || exit 1; \
 	done
-	cd $(H)/tools && for p in $(CLEANUP_PROGS); do \
-	    $(CC) $(CWARN) $(CPPFLAGS) -o $(OUT)/$$p $$p.c hal-storage-shared.c \
+	cd $(OUT) && for p in $(CLEANUP_PROGS); do \
+	    $(CC) $(CWARN) $(CPPFLAGS) -o $$p $(H)/tools/$$p.c $(H)/tools/hal-storage-shared.c \
 		$(H)/utils/adt_data.c $(STORAGE_LIBS) || exit 1; \
 	done
 	touch $@
@@ -216,6 +238,7 @@ publish: check $(BUILD_DIR)/.raw
 	    --depend system/file-system/fstyp-ntfs < $$m > $(BUILD_DIR)/manifest
 	/usr/bin/pkglint $(BUILD_DIR)/manifest
 	r=`ls -d $(RAW_DIR)/service%2Fhal/*` && \
+	$(GATE) $(REPO) $(BUILD_DIR)/manifest $(PROTO) $$r && \
 	/usr/bin/pkgsend -s $(REPO) publish -d $(PROTO) -d $$r \
 	    --fmri-in-manifest $(BUILD_DIR)/manifest
 

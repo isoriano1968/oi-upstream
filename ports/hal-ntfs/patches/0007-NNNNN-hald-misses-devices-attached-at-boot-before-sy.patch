@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: isoriano1968 <81116077+isoriano1968@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 21:53:55 +0100
+Subject: [PATCH] NNNNN hald misses devices that attach at boot before
+ syseventd starts
+
+---
+Notes (not part of the commit message):
+
+hald builds its device list at start from di_init("/", DINFOCACHE).
+At boot the kernel's devinfo cache starts out valid with the snapshot
+of the previous boot (/etc/devices/snapshot_cache), and
+i_ddi_di_cache_invalidate() does nothing until syseventd has started
+(i_ddi_io_initialized()).  USB devices enumerate before that, so a disk
+plugged in while the machine was off is missing from the snapshot hald
+gets, and its sysevents were delivered before hald subscribed: hald
+never adds it and rmvolmgr never mounts its volumes.  A device removed
+while the machine was off stays in hald instead.
+
+hald runs as root and can open the full devinfo node, so it takes the
+snapshot with the cache's own flags (DINFOSUBTREE | DINFOMINOR |
+DINFOPROP | DINFOPATH | DINFOFORCE): the kernel takes a fresh forced
+snapshot, exactly what a cache miss does, and stores it as the new
+cache.  DINFOCACHE stays as the fallback.
+
+ usr/src/cmd/hal/hald/solaris/devinfo.c | 22 +++++++++++++++++++---
+ 1 file changed, 19 insertions(+), 3 deletions(-)
+
+diff --git a/usr/src/cmd/hal/hald/solaris/devinfo.c b/usr/src/cmd/hal/hald/solaris/devinfo.c
+index 7e1e47c5f6..60791a61cc 100644
+--- a/usr/src/cmd/hal/hald/solaris/devinfo.c
++++ b/usr/src/cmd/hal/hald/solaris/devinfo.c
+@@ -44,9 +44,25 @@ devinfo_add(HalDevice *parent, gchar *path)
+ 	di_node_t	root;
+ 
+ 	if (strcmp (path, "/") == 0) {
+-		if ((root = di_init(path, DINFOCACHE)) == DI_NODE_NIL) {
+-			HAL_INFO (("di_init() failed %d", errno));
+-			return;
++		/*
++		 * Take a fresh snapshot of the whole tree with all drivers
++		 * attached, using the devinfo cache's own flags, so that the
++		 * kernel also stores it as the new cache.  DINFOCACHE alone
++		 * can return the snapshot of the previous boot: the kernel
++		 * does not invalidate the cache for devices attached before
++		 * syseventd starts, and the sysevents of those devices were
++		 * delivered before hald subscribed.  A device that appeared
++		 * between two boots would then never be seen by hald.  The
++		 * cache remains the fallback.
++		 */
++		if ((root = di_init(path, DINFOSUBTREE | DINFOMINOR |
++		    DINFOPROP | DINFOPATH | DINFOFORCE)) == DI_NODE_NIL) {
++			HAL_INFO(("di_init(DINFOFORCE) failed %d", errno));
++			if ((root = di_init(path, DINFOCACHE)) ==
++			    DI_NODE_NIL) {
++				HAL_INFO(("di_init() failed %d", errno));
++				return;
++			}
+ 		}
+ 	} else {
+ 		if ((root = di_init(path, DINFOCPYALL)) == DI_NODE_NIL) {

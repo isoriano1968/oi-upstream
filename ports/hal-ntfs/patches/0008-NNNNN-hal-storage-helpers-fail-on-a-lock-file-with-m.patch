@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: isoriano1968 <81116077+isoriano1968@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 22:02:27 +0100
+Subject: [PATCH] NNNNN hal storage helpers fail on a lock file with mandatory
+ locking
+
+---
+Notes (not part of the commit message):
+
+lock_hal_mtab() in hal-storage-shared.c creates /media/.hal-mtab-lock
+with open(path, O_CREAT | O_RDWR) and no mode argument, so the file gets
+whatever is in the third argument's place.  On a Mac Pro it came out as
+06105 (---s--lr-x): setgid without group execute, which turns on
+mandatory locking for the file.  For such a file open(O_CREAT) fails
+with EAGAIN while another process holds a lock on it, so a second
+hal-storage-mount (or unmount, eject, cleanup) running while the first
+holds the lock fails at once with "Cannot obtain lock on
+/media/.hal-mtab" instead of waiting in lockf(F_LOCK).  Seen at boot:
+rmvolmgr mounted a USB disk while another Mount call for an internal
+disk ran, and the second mount failed.
+
+Reproduced with two processes: on a 06705 file, open(O_RDWR) +
+lockf(F_LOCK) waits as it should, open(O_CREAT | O_RDWR) fails with
+EAGAIN while the other process holds the lock.
+
+The lock file is now opened without O_CREAT, created 0644 with O_EXCL
+only when it does not exist, and a file with another mode (left by an
+older version) is reset to 0644.
+
+ usr/src/cmd/hal/tools/hal-storage-shared.c | 23 +++++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/usr/src/cmd/hal/tools/hal-storage-shared.c b/usr/src/cmd/hal/tools/hal-storage-shared.c
+index 775e1ed135..6ce67c40c8 100644
+--- a/usr/src/cmd/hal/tools/hal-storage-shared.c
++++ b/usr/src/cmd/hal/tools/hal-storage-shared.c
+@@ -626,19 +626,40 @@ handle_eject (LibHalContext *hal_ctx,
+ 
+ static int lock_mtab_fd = -1;
+ 
++#define	HAL_MTAB_LOCK	"/media/.hal-mtab-lock"
++
+ gboolean
+ lock_hal_mtab (void)
+ {
++	struct stat st;
++
+ 	if (lock_mtab_fd >= 0)
+ 		return TRUE;
+ 
+ 	printf ("%d: XYA attempting to get lock on /media/.hal-mtab-lock\n", getpid ());
+ 
+-	lock_mtab_fd = open ("/media/.hal-mtab-lock", O_CREAT | O_RDWR);
++	/*
++	 * Create the lock file with a defined mode, and never open it with
++	 * O_CREAT once it exists: a lock file created without a mode has
++	 * random mode bits, and with setgid but no group execute among them
++	 * mandatory locking applies, under which open(O_CREAT) fails with
++	 * EAGAIN while another helper holds the lock.  Reset the mode of
++	 * such a file.
++	 */
++	lock_mtab_fd = open(HAL_MTAB_LOCK, O_RDWR);
++	if (lock_mtab_fd < 0 && errno == ENOENT) {
++		lock_mtab_fd = open(HAL_MTAB_LOCK, O_CREAT | O_EXCL | O_RDWR,
++		    0644);
++		if (lock_mtab_fd < 0 && errno == EEXIST)
++			lock_mtab_fd = open(HAL_MTAB_LOCK, O_RDWR);
++	}
+ 
+ 	if (lock_mtab_fd < 0)
+ 		return FALSE;
+ 
++	if (fstat(lock_mtab_fd, &st) == 0 && (st.st_mode & 07777) != 0644)
++		(void) fchmod(lock_mtab_fd, 0644);
++
+ tryagain:
+ #if sun
+ 	if (lockf (lock_mtab_fd, F_LOCK, 0) != 0) {
